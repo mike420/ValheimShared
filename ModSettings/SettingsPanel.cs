@@ -66,6 +66,9 @@ internal sealed class SettingsPanel : MonoBehaviour
 
 	public static bool IsOpen { get; private set; }
 
+	// Escape closes the panel, and the pause menu must not then open on the same press
+	public static int ClosedFrame { get; private set; } = -1;
+
 	private readonly List<SettingRow> m_rows = new List<SettingRow>();
 
 	private readonly List<(GameObject header, List<SettingRow> rows)> m_sections = new List<(GameObject, List<SettingRow>)>();
@@ -284,6 +287,7 @@ internal sealed class SettingsPanel : MonoBehaviour
 			return;
 		}
 		IsOpen = false;
+		ClosedFrame = Time.frameCount;
 		m_capturing = null;
 		GUIManager.BlockInput(false);
 		if (!m_destroying)
