@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Configuration;
@@ -40,6 +40,14 @@ internal sealed class SettingsPanel : MonoBehaviour
 
 	private const int MaxSectionsPerRow = 7;
 
+	// A mod with more sections than fit readably in two rows of buttons gets them as a scrolling list down the left of the
+	// settings instead, where the whole names fit
+	private const int MaxSectionsInBar = 2 * MaxSectionsPerRow;
+
+	private const float SidebarWidth = 240f;
+
+	private const float SidebarRowHeight = 30f;
+
 	// The mod tabs go in two rows when there are more than this, and everything under them moves down a row
 	private const int MaxTabsPerRow = 5;
 
@@ -79,6 +87,8 @@ internal sealed class SettingsPanel : MonoBehaviour
 	private readonly List<(Button button, TMP_Text label, GameObject header)> m_sectionButtons = new List<(Button, TMP_Text, GameObject)>();
 
 	private RectTransform m_sectionBar;
+
+	private ScrollRect m_sectionList;
 
 	private GameObject m_shownSection;
 
@@ -195,6 +205,11 @@ internal sealed class SettingsPanel : MonoBehaviour
 
 		// The sections of the selected mod (laid out, and the list placed under them, once it is chosen)
 		m_sectionBar = (RectTransform)Widgets.Child(panel, "Sections").transform;
+
+		// The section list for mods with many sections (shown, and the settings moved right of it, only then)
+		m_sectionList = Widgets.ScrollView(panel);
+		m_sectionList.gameObject.name = "Section List";
+		m_sectionList.gameObject.SetActive(false);
 
 		m_settingsList = Widgets.ScrollView(panel);
 		Widgets.Place(m_settingsList.gameObject, Vector2.zero, Vector2.one, new Vector2(Margin, 166f + FooterHeight), new Vector2(-Margin, -(SectionTop + SectionRowHeight + 10f)));
@@ -464,12 +479,22 @@ internal sealed class SettingsPanel : MonoBehaviour
 		m_settingsList.verticalNormalizedPosition = 1f;
 	}
 
-	// A button for each section, in one row (two if there are many), and the list moved up or down to sit just under them
+	// A button for each section, in one row (two if there are many), and the list moved up or down to sit just under them.
+	// With more sections than two rows hold, they go in a list down the left instead.
 	private void BuildSectionButtons()
 	{
 		ClearChildren(m_sectionBar);
+		ClearChildren(m_sectionList.content);
 		m_sectionButtons.Clear();
 		int count = m_sections.Count;
+		RectTransform settings = (RectTransform)m_settingsList.transform;
+		if (count > MaxSectionsInBar)
+		{
+			BuildSectionList(settings);
+			return;
+		}
+		m_sectionList.gameObject.SetActive(false);
+		settings.offsetMin = new Vector2(Margin, settings.offsetMin.y);
 		int rows = count == 0 ? 0 : count <= MaxSectionsPerRow ? 1 : 2;
 		int perRow = rows == 0 ? 0 : Mathf.CeilToInt(count / (float)rows);
 		float height = rows * SectionRowHeight + Math.Max(0, rows - 1) * SectionGap;
@@ -500,6 +525,68 @@ internal sealed class SettingsPanel : MonoBehaviour
 			m_sectionButtons.Add((button, label, header));
 		}
 		HighlightSection(null);
+	}
+
+	private void BuildSectionList(RectTransform settings)
+	{
+		float top = SectionTop + m_tabShift;
+		Widgets.Place(m_sectionBar.gameObject, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(Margin, -top), new Vector2(-Margin, -top));
+		m_sectionList.gameObject.SetActive(true);
+		Widgets.Place(m_sectionList.gameObject, new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(Margin, settings.offsetMin.y), new Vector2(Margin + SidebarWidth, -top));
+		settings.offsetMin = new Vector2(Margin + SidebarWidth + 10f, settings.offsetMin.y);
+		settings.offsetMax = new Vector2(settings.offsetMax.x, -top);
+		m_sectionList.scrollSensitivity = 3f * (SidebarRowHeight + 2f);
+
+		for (int i = 0; i < m_sections.Count; i++)
+		{
+			GameObject header = m_sections[i].header;
+			Button button = Widgets.Button(m_sectionList.content, m_sectionNames[i], 15f);
+			LayoutElement layout = button.gameObject.AddComponent<LayoutElement>();
+			layout.minHeight = SidebarRowHeight;
+			layout.preferredHeight = SidebarRowHeight;
+			TMP_Text label = button.GetComponentInChildren<TMP_Text>(includeInactive: true);
+			label.alignment = TextAlignmentOptions.MidlineLeft;
+			label.margin = new Vector4(10f, 0f, 6f, 0f);
+			label.enableAutoSizing = true;
+			label.fontSizeMin = 11f;
+			label.fontSizeMax = 15f;
+			label.textWrappingMode = TextWrappingModes.NoWrap;
+			label.overflowMode = TextOverflowModes.Truncate;
+			button.onClick.AddListener(() => JumpTo(header));
+			m_sectionButtons.Add((button, label, header));
+		}
+		m_sectionList.verticalNormalizedPosition = 1f;
+		HighlightSection(null);
+	}
+
+	// Scrolls the section list, if it is shown, just far enough that the lit section is in view
+	private void RevealInSectionList(Button button)
+	{
+		if (!m_sectionList.gameObject.activeSelf)
+		{
+			return;
+		}
+		RectTransform content = m_sectionList.content;
+		LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+		RectTransform rect = (RectTransform)button.transform;
+		float rowTop = -(rect.anchoredPosition.y + rect.rect.height * (1f - rect.pivot.y));
+		float rowBottom = rowTop + rect.rect.height;
+		float view = m_sectionList.viewport.rect.height;
+		float max = Mathf.Max(0f, content.rect.height - view);
+		float offset = content.anchoredPosition.y;
+		if (rowTop < offset)
+		{
+			offset = rowTop - 2f;
+		}
+		else if (rowBottom > offset + view)
+		{
+			offset = rowBottom - view + 2f;
+		}
+		offset = Mathf.Clamp(offset, 0f, max);
+		if (!Mathf.Approximately(offset, content.anchoredPosition.y))
+		{
+			content.anchoredPosition = new Vector2(content.anchoredPosition.x, offset);
+		}
 	}
 
 	// Scrolls the list so the section's header is at the top (or as near as the list goes). A section the search hides is shown
@@ -567,6 +654,10 @@ internal sealed class SettingsPanel : MonoBehaviour
 				? Theme.Colors(Theme.Selected, Theme.Selected, Theme.ButtonPressed, Theme.ButtonDisabled)
 				: Theme.Colors(Theme.Button, Theme.ButtonHover, Theme.ButtonPressed, Theme.ButtonDisabled);
 			label.color = selected ? Theme.TextBright : Theme.Text;
+			if (selected)
+			{
+				RevealInSectionList(button);
+			}
 		}
 	}
 
