@@ -14,9 +14,9 @@ namespace MagicMike.ModSettings;
 // Sits on a full-screen dimmed overlay; the panel itself is centred on it
 internal sealed class SettingsPanel : MonoBehaviour
 {
-	private const float MaxWidth = 1040f;
+	private const float MaxWidth = 1280f;
 
-	private const float MaxHeight = 760f;
+	private const float MaxHeight = 900f;
 
 	private const float Margin = 32f;
 
@@ -57,7 +57,7 @@ internal sealed class SettingsPanel : MonoBehaviour
 
 	private const float TabGap = 5f;
 
-	private static string DescriptionHint => "<color=" + Theme.Tag(Theme.Muted) + ">Hover over a setting to see what it does.</color>";
+	private static string DescriptionHint => "<color=" + Theme.Tag(Theme.Muted) + ">" + ConfigText.Get("modsettings_hover_hint", "Hover over a setting to see what it does.") + "</color>";
 
 	private static readonly KeyCode[] s_modifiers =
 	{
@@ -125,6 +125,15 @@ internal sealed class SettingsPanel : MonoBehaviour
 
 	private TMP_InputField m_search;
 
+	// Labels set again each time the panel opens, in case the game's language has changed
+	private TMP_Text m_title;
+
+	private TMP_Text m_recentreLabel;
+
+	private TMP_Text m_discordLabel;
+
+	private TMP_Text m_payPalLabel;
+
 	private RectTransform m_panel;
 
 	private DragMove m_drag;
@@ -172,15 +181,16 @@ internal sealed class SettingsPanel : MonoBehaviour
 		Image titleAccent = Widgets.Box(titleBar.transform, "Accent", Theme.Accent);
 		Widgets.Place(titleAccent.gameObject, new Vector2(0f, 0f), new Vector2(0f, 1f), Vector2.zero, new Vector2(4f, 0f));
 
-		TMP_Text title = Widgets.Label(titleBar.transform, "Magic Mike's Mod Settings", 26f, Theme.TextBright, TextAlignmentOptions.Center, bold: true);
-		Widgets.Place(title.gameObject, Vector2.zero, Vector2.one, new Vector2(120f, 0f), new Vector2(-120f, 0f));
+		m_title = Widgets.Label(titleBar.transform, "", 26f, Theme.TextBright, TextAlignmentOptions.Center, bold: true);
+		Widgets.Place(m_title.gameObject, Vector2.zero, Vector2.one, new Vector2(120f, 0f), new Vector2(-120f, 0f));
 
 		Button close = Widgets.IconButton<CloseIcon>(titleBar.transform, 9f);
 		Widgets.Place(close.gameObject, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-46f, -15f), new Vector2(-12f, 15f));
 		close.onClick.AddListener(Close);
 
 		// Puts a dragged panel back in the middle of the screen
-		Button recentre = Widgets.Button(titleBar.transform, "Re-centre", 14f);
+		Button recentre = Widgets.Button(titleBar.transform, "", 14f);
+		m_recentreLabel = recentre.GetComponentInChildren<TMP_Text>(includeInactive: true);
 		Widgets.Place(recentre.gameObject, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(16f, -15f), new Vector2(106f, 15f));
 		recentre.onClick.AddListener(ResetPosition);
 
@@ -196,7 +206,7 @@ internal sealed class SettingsPanel : MonoBehaviour
 		m_modTitle.overflowMode = TextOverflowModes.Truncate;
 
 		// Search beside it, with a button inside it to clear it
-		m_search = Widgets.Input(panel, 17f, "Search settings...");
+		m_search = Widgets.Input(panel, 17f);
 		((RectTransform)m_search.textViewport).offsetMax = new Vector2(-46f, -2f);
 		m_search.onValueChanged.AddListener(_ => ApplySearch());
 		Button clear = Widgets.IconButton<CloseIcon>(m_search.transform, 9f);
@@ -213,7 +223,7 @@ internal sealed class SettingsPanel : MonoBehaviour
 
 		m_settingsList = Widgets.ScrollView(panel);
 		Widgets.Place(m_settingsList.gameObject, Vector2.zero, Vector2.one, new Vector2(Margin, 166f + FooterHeight), new Vector2(-Margin, -(SectionTop + SectionRowHeight + 10f)));
-		m_empty = Widgets.Label(m_settingsList.viewport, "No settings match your search.", 17f, Theme.Muted, TextAlignmentOptions.Center);
+		m_empty = Widgets.Label(m_settingsList.viewport, "", 17f, Theme.Muted, TextAlignmentOptions.Center);
 		Widgets.Place(m_empty.gameObject, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -60f), new Vector2(0f, -20f));
 		m_empty.gameObject.SetActive(false);
 
@@ -231,8 +241,10 @@ internal sealed class SettingsPanel : MonoBehaviour
 		Image footerLine = Widgets.Box(panel, "FooterLine", Theme.FieldOutline);
 		Widgets.Place(footerLine.gameObject, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(Margin, FooterHeight + 6f), new Vector2(-Margin, FooterHeight + 7f));
 		Button discord = LinkButton(panel, LinkIcons.Discord, "COMMENTS/SUGGESTIONS", DiscordLink, iconOnRight: false);
+		m_discordLabel = discord.GetComponentInChildren<TMP_Text>(includeInactive: true);
 		Widgets.Place(discord.gameObject, new Vector2(0f, 0f), new Vector2(0.5f, 0f), new Vector2(Margin, 8f), new Vector2(0f, 8f + 34f));
 		Button payPal = LinkButton(panel, LinkIcons.PayPal, "DONATIONS", PayPalLink, iconOnRight: true);
+		m_payPalLabel = payPal.GetComponentInChildren<TMP_Text>(includeInactive: true);
 		Widgets.Place(payPal.gameObject, new Vector2(0.5f, 0f), new Vector2(1f, 0f), new Vector2(0f, 8f), new Vector2(-Margin, 8f + 34f));
 	}
 
@@ -278,6 +290,7 @@ internal sealed class SettingsPanel : MonoBehaviour
 		m_panel.anchoredPosition = m_drag.Clamp(ModSettings.PanelPosition);
 		GUIManager.BlockInput(true);
 
+		SetFixedText();
 		m_mods = SettingsDiscovery.FindMods();
 		// Changes are applied straight away but written to disk once, on close, rather than on every slider step
 		foreach (ModInfo mod in m_mods)
@@ -292,7 +305,18 @@ internal sealed class SettingsPanel : MonoBehaviour
 
 		BuildTabs();
 		Select(m_mods.FirstOrDefault(m => m.Name == s_lastMod) ?? m_mods.FirstOrDefault());
-		m_hint.text = "Press " + ModSettings.ToggleKey.Value + " or Esc to close   |   Changes are saved when the panel closes";
+		m_hint.text = ConfigText.Format("modsettings_close_hint", "Press {0} or Esc to close   |   Changes are saved when the panel closes", ModSettings.ToggleKey.Value);
+	}
+
+	private void SetFixedText()
+	{
+		m_title.text = ConfigText.Get("modsettings_title", "Magic Mike's Mod Settings");
+		m_recentreLabel.text = ConfigText.Get("modsettings_recentre", "Re-centre");
+		((TMP_Text)m_search.placeholder).text = ConfigText.Get("modsettings_search", "Search settings...");
+		m_empty.text = ConfigText.Get("modsettings_no_match", "No settings match your search.");
+		m_discordLabel.text = ConfigText.Get("modsettings_link_discord", "COMMENTS/SUGGESTIONS");
+		m_payPalLabel.text = ConfigText.Get("modsettings_link_donations", "DONATIONS");
+		m_description.text = DescriptionHint;
 	}
 
 	public void Close()
@@ -446,7 +470,7 @@ internal sealed class SettingsPanel : MonoBehaviour
 		s_lastMod = mod?.Name;
 		HighlightSelectedTab();
 
-		m_modTitle.text = mod == null ? "No settings found" : mod.Name + "  <size=70%><color=" + Theme.Tag(Theme.Muted) + ">v" + mod.Version + "</color></size>";
+		m_modTitle.text = mod == null ? ConfigText.Get("modsettings_no_settings", "No settings found") : mod.Name + "  <size=70%><color=" + Theme.Tag(Theme.Muted) + ">v" + mod.Version + "</color></size>";
 		ShowDescription(null);
 		ClearChildren(m_settingsList.content);
 		m_rows.Clear();
@@ -705,27 +729,33 @@ internal sealed class SettingsPanel : MonoBehaviour
 			return;
 		}
 		SettingInfo setting = row.Setting;
-		List<string> details = new List<string> { "Default: " + FormatDefault(setting.Entry) };
+		List<string> details = new List<string> { ConfigText.Format("modsettings_default", "Default: {0}", FormatDefault(row)) };
 		AcceptableValueBase acceptable = setting.Entry.Description?.AcceptableValues;
 		if (acceptable != null && acceptable.GetType().IsGenericType && acceptable.GetType().GetGenericTypeDefinition() == typeof(AcceptableValueRange<>))
 		{
-			details.Add("Range: " + acceptable.GetType().GetProperty("MinValue").GetValue(acceptable) + " to " + acceptable.GetType().GetProperty("MaxValue").GetValue(acceptable));
+			details.Add(ConfigText.Format("modsettings_range", "Range: {0} to {1}", acceptable.GetType().GetProperty("MinValue").GetValue(acceptable), acceptable.GetType().GetProperty("MaxValue").GetValue(acceptable)));
 		}
 		if (setting.Synced)
 		{
-			details.Add(setting.IsReadOnly ? "Set by the server (only an admin can change it)" : "Synced from the server");
+			details.Add(setting.IsReadOnly ? ConfigText.Get("modsettings_server_locked", "Set by the server (only an admin can change it)") : ConfigText.Get("modsettings_server_synced", "Synced from the server"));
 		}
 		m_description.text = "<b><color=" + Theme.Tag(Theme.TextBright) + ">" + setting.Name + "</color></b>   <size=85%><color=" + Theme.Tag(Theme.Muted) + ">" + string.Join("   |   ", details) + "</color></size>\n" + setting.Description;
 	}
 
-	private static string FormatDefault(ConfigEntryBase entry)
+	private static string FormatDefault(SettingRow row)
 	{
+		ConfigEntryBase entry = row.Setting.Entry;
 		object value = entry.DefaultValue;
-		if (value is KeyboardShortcut shortcut)
+		if (value is KeyboardShortcut)
 		{
-			return shortcut.MainKey == KeyCode.None ? "None" : shortcut.ToString();
+			return SettingRow.Format(value);
 		}
-		return TomlTypeConverter.ConvertToString(value, entry.SettingType);
+		if (value is bool on)
+		{
+			return on ? ConfigText.Get("modsettings_true", "true") : ConfigText.Get("modsettings_false", "false");
+		}
+		string text = TomlTypeConverter.ConvertToString(value, entry.SettingType);
+		return row.HasChoices ? row.DisplayValue(value) : text;
 	}
 
 	public bool IsCapturing(SettingRow row)

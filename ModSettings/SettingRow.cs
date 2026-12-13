@@ -87,8 +87,12 @@ internal sealed class SettingRow
 		return string.IsNullOrEmpty(search)
 			|| Contains(Setting.Name, search)
 			|| Contains(Setting.Section, search)
-			|| Contains(Setting.Description, search);
+			|| Contains(Setting.Description, search)
+			|| Contains(Entry.Definition.Key, search)
+			|| Contains(Setting.EnglishSection, search);
 	}
+
+	public bool HasChoices => m_choices != null;
 
 	public bool IsDefault => Equals(Entry.BoxedValue, Entry.DefaultValue);
 
@@ -110,7 +114,7 @@ internal sealed class SettingRow
 	public void Refresh()
 	{
 		bool locked = Setting.IsReadOnly;
-		string tag = Setting.Synced ? "  <size=70%><color=" + Theme.Tag(Theme.Muted) + ">" + (locked ? "server, locked" : "server") + "</color></size>" : "";
+		string tag = Setting.Synced ? "  <size=70%><color=" + Theme.Tag(Theme.Muted) + ">" + (locked ? ConfigText.Get("modsettings_tag_server_locked", "server, locked") : ConfigText.Get("modsettings_tag_server", "server")) + "</color></size>" : "";
 		m_label.text = Setting.Name + tag;
 		m_label.color = locked ? Theme.Muted : Theme.Text;
 		m_reset.interactable = !locked && !IsDefault;
@@ -142,7 +146,7 @@ internal sealed class SettingRow
 			}
 			if (m_keyButton != null)
 			{
-				m_keyLabel.text = m_panel.IsCapturing(this) ? "<color=" + Theme.Tag(Theme.AccentBright) + ">Press a key...</color>" : Format(value);
+				m_keyLabel.text = m_panel.IsCapturing(this) ? "<color=" + Theme.Tag(Theme.AccentBright) + ">" + ConfigText.Get("modsettings_press_key", "Press a key...") + "</color>" : Format(value);
 				m_keyButton.interactable = !locked;
 			}
 		}
@@ -181,7 +185,7 @@ internal sealed class SettingRow
 			m_choices = choices;
 			m_dropdown = Widgets.Dropdown(parent, 15f);
 			Widgets.Place(m_dropdown.gameObject, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-			m_dropdown.options = choices.Select(c => new TMP_Dropdown.OptionData(Format(c))).ToList();
+			m_dropdown.options = choices.Select(c => new TMP_Dropdown.OptionData(DisplayValue(c))).ToList();
 			m_dropdown.onValueChanged.AddListener(i => SetValue(m_choices[i]));
 			return;
 		}
@@ -248,7 +252,18 @@ internal sealed class SettingRow
 		Refresh();
 	}
 
-	private static string Format(object value)
+	// A value as the panel shows it: a dropdown choice in the player's language, anything else as written in the config
+	public string DisplayValue(object value)
+	{
+		if (m_choices == null)
+		{
+			return Format(value);
+		}
+		string text = Format(value);
+		return ConfigText.Get(Setting.TextKey + "_opt_" + ConfigText.Slug(text), text);
+	}
+
+	public static string Format(object value)
 	{
 		switch (value)
 		{
@@ -259,7 +274,7 @@ internal sealed class SettingRow
 			case double d:
 				return d.ToString("0.###", CultureInfo.InvariantCulture);
 			case KeyboardShortcut shortcut:
-				return shortcut.MainKey == KeyCode.None ? "None" : shortcut.ToString();
+				return shortcut.MainKey == KeyCode.None ? ConfigText.Get("modsettings_key_none", "None") : shortcut.ToString();
 			default:
 				return Convert.ToString(value, CultureInfo.InvariantCulture);
 		}

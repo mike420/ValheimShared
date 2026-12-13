@@ -24,13 +24,19 @@ internal sealed class SettingInfo
 {
 	public ConfigEntryBase Entry;
 
+	// Translated for the panel; EnglishSection is the config file's own (without its number), which keys the translations
 	public string Section;
+
+	public string EnglishSection;
 
 	public string Name;
 
 	public string Description;
 
 	public bool Synced;
+
+	// The start of this setting's translation keys, cfg_<mod>_<section>_<key>
+	public string TextKey;
 
 	// Jotunn's attributes object, kept so the read-only state can be re-checked as admin status changes
 	public object Attributes;
@@ -54,17 +60,17 @@ internal static class SettingsDiscovery
 			{
 				continue;
 			}
-			mods.Add(Describe(plugin.Metadata.Name, plugin.Metadata.Version.ToString(), plugin.Instance.Config));
+			mods.Add(Describe(plugin.Metadata.Name, plugin.Metadata.Version.ToString(), plugin.Instance.Config, ConfigText.ModId(plugin.Metadata.GUID)));
 		}
 		mods.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
 		if (ModSettings.Config != null)
 		{
-			mods.Add(Describe("Mod Settings Panel", ModSettings.Version.ToString(), ModSettings.Config));
+			mods.Add(Describe(ConfigText.Get("modsettings_name", "Mod Settings Panel"), ModSettings.Version.ToString(), ModSettings.Config, "modsettings"));
 		}
 		return mods;
 	}
 
-	private static ModInfo Describe(string name, string version, ConfigFile config)
+	private static ModInfo Describe(string name, string version, ConfigFile config, string modId)
 	{
 		List<(SettingInfo setting, int section, int order, int index)> found = new List<(SettingInfo, int, int, int)>();
 		int index = 0;
@@ -77,23 +83,27 @@ internal static class SettingsDiscovery
 				continue;
 			}
 			Match match = s_sectionNumber.Match(entry.Definition.Section);
+			string section = match.Success ? entry.Definition.Section.Substring(match.Length) : entry.Definition.Section;
+			string textKey = ConfigText.SettingKey(modId, section, entry.Definition.Key);
 			SettingInfo setting = new SettingInfo
 			{
 				Entry = entry,
-				Section = match.Success ? entry.Definition.Section.Substring(match.Length) : entry.Definition.Section,
-				Name = GetField<string>(attributes, "DispName") ?? entry.Definition.Key,
-				Description = s_syncTag.Replace(entry.Description?.Description ?? "", "").Trim(),
+				Section = ConfigText.Get(ConfigText.SectionKey(modId, section), section),
+				EnglishSection = section,
+				Name = ConfigText.Get(textKey, GetField<string>(attributes, "DispName") ?? entry.Definition.Key),
+				Description = ConfigText.Get(textKey + "_desc", s_syncTag.Replace(entry.Description?.Description ?? "", "").Trim()),
 				Synced = GetField<bool>(attributes, "IsAdminOnly"),
+				TextKey = textKey,
 				Attributes = attributes
 			};
-			int section = match.Success ? int.Parse(match.Groups[1].Value) : int.MaxValue;
-			found.Add((setting, section, GetField<int?>(attributes, "Order") ?? 0, index++));
+			int sectionNumber = match.Success ? int.Parse(match.Groups[1].Value) : int.MaxValue;
+			found.Add((setting, sectionNumber, GetField<int?>(attributes, "Order") ?? 0, index++));
 		}
 
 		// Section number first, then ConfigurationManager's order (highest first), then the order they were bound in
 		List<SettingInfo> settings = found
 			.OrderBy(f => f.section)
-			.ThenBy(f => f.setting.Section, StringComparer.OrdinalIgnoreCase)
+			.ThenBy(f => f.setting.EnglishSection, StringComparer.OrdinalIgnoreCase)
 			.ThenByDescending(f => f.order)
 			.ThenBy(f => f.index)
 			.Select(f => f.setting)
