@@ -105,7 +105,8 @@ foreach ($line in [IO.File]::ReadAllLines($ConfigFile, $utf8)) {
 	if ($line.StartsWith('#')) { continue }
 	if ($line -match '^\s*([^=]+?)\s*=') {
 		$key = $Matches[1]
-		if ($Exclude -notcontains "$section/$key") {
+		# Entries without a type are BepInEx keeping values of settings the mod no longer binds
+		if ($type -and $Exclude -notcontains "$section/$key") {
 			$base = $prefix + (Get-Slug $section) + '_' + (Get-Slug $key)
 			$found[$base] = $key
 			# Jotunn adds "[Synced with Server]" to every description; the panel shows that its own way
