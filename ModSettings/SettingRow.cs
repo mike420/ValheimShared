@@ -222,7 +222,8 @@ internal sealed class SettingRow
 		}
 		try
 		{
-			SetValue(TomlTypeConverter.ConvertToValue(text.Replace(',', '.'), Entry.SettingType));
+			// A decimal comma is taken as a point; in a text setting a comma is just a comma
+			SetValue(TomlTypeConverter.ConvertToValue(IsNumber(Entry.SettingType) ? text.Replace(',', '.') : text, Entry.SettingType));
 		}
 		catch (Exception)
 		{
