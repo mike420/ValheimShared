@@ -93,6 +93,8 @@ internal static class Widgets
 {
 	private static TMP_FontAsset s_font;
 
+	private static Texture2D s_chequers;
+
 	public static TMP_FontAsset Font
 	{
 		get
@@ -196,6 +198,43 @@ internal static class Widgets
 		graphic.raycastTarget = false;
 		Fill(icon, inset);
 		return button;
+	}
+
+	// A button showing a colour, over chequers so that how see-through it is shows as well
+	public static Button Swatch(Transform parent, Vector2 size, out Image fill)
+	{
+		const float inset = 3f;
+		Button button = Button(parent, "");
+		RawImage chequers = Chequers(button.transform, size - 2f * new Vector2(inset, inset));
+		Fill(chequers.gameObject, inset);
+		fill = Box(chequers.transform, "Fill", Color.white);
+		fill.raycastTarget = false;
+		Fill(fill.gameObject);
+		return button;
+	}
+
+	// The usual grey and white squares behind something see-through, sized to stay square over an area this big
+	public static RawImage Chequers(Transform parent, Vector2 size)
+	{
+		if (s_chequers == null)
+		{
+			s_chequers = new Texture2D(2, 2, TextureFormat.RGBA32, mipChain: false)
+			{
+				name = "MagicMike Chequers",
+				filterMode = FilterMode.Point,
+				wrapMode = TextureWrapMode.Repeat
+			};
+			Color32 light = new Color32(200, 200, 200, 255);
+			Color32 dark = new Color32(120, 120, 120, 255);
+			s_chequers.SetPixels32(new[] { light, dark, dark, light });
+			s_chequers.Apply();
+		}
+		const float pair = 12f;
+		RawImage image = Child(parent, "Chequers").AddComponent<RawImage>();
+		image.texture = s_chequers;
+		image.uvRect = new Rect(0f, 0f, size.x / pair, size.y / pair);
+		image.raycastTarget = false;
+		return image;
 	}
 
 	public static Toggle Toggle(Transform parent)

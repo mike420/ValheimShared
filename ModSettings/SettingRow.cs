@@ -17,6 +17,10 @@ internal sealed class SettingRow
 
 	private const float NumberWidth = 76f;
 
+	private const float SwatchWidth = 56f;
+
+	private const float HexWidth = 110f;
+
 	public readonly SettingInfo Setting;
 
 	public readonly GameObject Root;
@@ -40,6 +44,10 @@ internal sealed class SettingRow
 	private Button m_keyButton;
 
 	private TMP_Text m_keyLabel;
+
+	private Button m_swatch;
+
+	private Image m_swatchFill;
 
 	private object[] m_choices;
 
@@ -94,7 +102,10 @@ internal sealed class SettingRow
 
 	public bool HasChoices => m_choices != null;
 
-	public bool IsDefault => Equals(Entry.BoxedValue, Entry.DefaultValue);
+	// (Colours are compared as the config file holds them: 0.35 comes back from it as 0.349)
+	public bool IsDefault => Entry.SettingType == typeof(Color)
+		? Format(Entry.BoxedValue) == Format(Entry.DefaultValue)
+		: Equals(Entry.BoxedValue, Entry.DefaultValue);
 
 	// Alternate rows are shaded differently; set again after a search hides some of them
 	public void SetStripe(bool odd)
@@ -144,6 +155,11 @@ internal sealed class SettingRow
 				m_input.SetTextWithoutNotify(Format(value));
 				m_input.interactable = !locked;
 			}
+			if (m_swatch != null)
+			{
+				m_swatchFill.color = (Color)value;
+				m_swatch.interactable = !locked;
+			}
 			if (m_keyButton != null)
 			{
 				m_keyLabel.text = m_panel.IsCapturing(this) ? "<color=" + Theme.Tag(Theme.AccentBright) + ">" + ConfigText.Get("modsettings_press_key", "Press a key...") + "</color>" : Format(value);
@@ -175,6 +191,18 @@ internal sealed class SettingRow
 			Widgets.Place(m_keyButton.gameObject, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 			m_keyLabel = m_keyButton.GetComponentInChildren<TMP_Text>(includeInactive: true);
 			m_keyButton.onClick.AddListener(() => m_panel.StartCapture(this));
+			return;
+		}
+
+		// A colour is a swatch that opens the picker, with a box beside it for typing or pasting its hex code
+		if (type == typeof(Color))
+		{
+			m_swatch = Widgets.Swatch(parent, new Vector2(SwatchWidth, RowHeight - 12f), out m_swatchFill);
+			Widgets.Place(m_swatch.gameObject, new Vector2(0f, 0f), new Vector2(0f, 1f), Vector2.zero, new Vector2(SwatchWidth, 0f));
+			m_swatch.onClick.AddListener(() => m_panel.PickColor(this, (RectTransform)m_swatch.transform));
+			m_input = Widgets.Input(parent, 15f);
+			Widgets.Place(m_input.gameObject, new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(SwatchWidth + 10f, 0f), new Vector2(SwatchWidth + 10f + HexWidth, 0f));
+			m_input.onEndEdit.AddListener(OnInputSubmitted);
 			return;
 		}
 
@@ -274,6 +302,8 @@ internal sealed class SettingRow
 				return f.ToString("0.###", CultureInfo.InvariantCulture);
 			case double d:
 				return d.ToString("0.###", CultureInfo.InvariantCulture);
+			case Color color:
+				return "#" + ColorUtility.ToHtmlStringRGBA(color);
 			case KeyboardShortcut shortcut:
 				return shortcut.MainKey == KeyCode.None ? ConfigText.Get("modsettings_key_none", "None") : shortcut.ToString();
 			default:

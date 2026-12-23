@@ -138,6 +138,8 @@ internal sealed class SettingsPanel : MonoBehaviour
 
 	private DragMove m_drag;
 
+	private ColorPicker m_picker;
+
 	private SettingRow m_capturing;
 
 	private int m_captureFrame;
@@ -246,6 +248,8 @@ internal sealed class SettingsPanel : MonoBehaviour
 		Button payPal = LinkButton(panel, LinkIcons.PayPal, "DONATIONS", PayPalLink, iconOnRight: true);
 		m_payPalLabel = payPal.GetComponentInChildren<TMP_Text>(includeInactive: true);
 		Widgets.Place(payPal.gameObject, new Vector2(0.5f, 0f), new Vector2(1f, 0f), new Vector2(0f, 8f), new Vector2(-Margin, 8f + 34f));
+
+		m_picker = ColorPicker.Create(transform);
 	}
 
 	// A logo and a title in Valheim's Norse lettering that open a web page; the title lights up under the mouse.
@@ -331,6 +335,7 @@ internal sealed class SettingsPanel : MonoBehaviour
 		GUIManager.BlockInput(false);
 		if (!m_destroying)
 		{
+			m_picker.Close();
 			gameObject.SetActive(false);
 		}
 
@@ -467,6 +472,7 @@ internal sealed class SettingsPanel : MonoBehaviour
 	{
 		m_selected = mod;
 		m_capturing = null;
+		m_picker.Close();
 		s_lastMod = mod?.Name;
 		HighlightSelectedTab();
 
@@ -746,7 +752,7 @@ internal sealed class SettingsPanel : MonoBehaviour
 	{
 		ConfigEntryBase entry = row.Setting.Entry;
 		object value = entry.DefaultValue;
-		if (value is KeyboardShortcut)
+		if (value is KeyboardShortcut || value is Color)
 		{
 			return SettingRow.Format(value);
 		}
@@ -756,6 +762,14 @@ internal sealed class SettingsPanel : MonoBehaviour
 		}
 		string text = TomlTypeConverter.ConvertToString(value, entry.SettingType);
 		return row.HasChoices ? row.DisplayValue(value) : text;
+	}
+
+	public void PickColor(SettingRow row, RectTransform swatch)
+	{
+		if (!row.Setting.IsReadOnly)
+		{
+			m_picker.Open(row, swatch);
+		}
 	}
 
 	public bool IsCapturing(SettingRow row)
@@ -799,7 +813,15 @@ internal sealed class SettingsPanel : MonoBehaviour
 		}
 		else if (Input.GetKeyDown(KeyCode.Escape) && !m_inputFocusedLastFrame)
 		{
-			Close();
+			// The colour picker first, if it is open, then the panel
+			if (m_picker.IsOpen)
+			{
+				m_picker.Close();
+			}
+			else
+			{
+				Close();
+			}
 			return;
 		}
 
